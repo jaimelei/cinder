@@ -22,7 +22,7 @@ export default function SearchOverlay({
     const [animating, setAnimating] = useState(false);
 
     const { query, setQuery, results, isLoading } = useSearch(collectionId);
-    const { openVideo } = usePlayer();
+    const { openVideo, isOpen: isPlayerOpen, isMinimized } = usePlayer();
 
     useEffect(() => {
         if (isOpen) {
@@ -39,28 +39,33 @@ export default function SearchOverlay({
     }, [isOpen, setQuery]);
 
     useEffect(() => {
+        if (isOpen) {
+            inputRef.current?.focus();
+        }
+    }, [isOpen]);
+
+    useEffect(() => {
         if (!isOpen) return;
 
-        inputRef.current?.focus();
-
         function handleEscape(event: KeyboardEvent) {
-            if (event.key === "Escape") onClose();
+            if (event.key === "Escape" && (!isPlayerOpen || isMinimized)) {
+                onClose();
+            }
         }
 
         window.addEventListener("keydown", handleEscape);
         return () => window.removeEventListener("keydown", handleEscape);
-    }, [isOpen, onClose]);
+    }, [isOpen, isPlayerOpen, isMinimized, onClose]);
 
     if (!visible) return null;
 
     function handleVideoClick(video: Video) {
         openVideo(video, collectionSlug, collectionId);
-        onClose();
     }
 
     return (
         <div
-            className="fixed inset-0 z-[75] bg-charcoal-950/85 backdrop-blur-md"
+            className="fixed inset-0 z-[65] bg-charcoal-950/85 backdrop-blur-md"
             style={{
                 WebkitBackdropFilter: "blur(12px)",
                 opacity: animating ? 1 : 0,

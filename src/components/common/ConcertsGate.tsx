@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -6,6 +6,12 @@ export default function ConcertsGate() {
     const { isConcertsAuthenticated, login, loginConcerts } = useAuth();
     const [password, setPassword] = useState("");
     const [hasError, setHasError] = useState(false);
+
+    useEffect(() => {
+        if (!isConcertsAuthenticated) {
+            setPassword("");
+        }
+    }, [isConcertsAuthenticated]);
 
     if (isConcertsAuthenticated) {
         return <Outlet />;
