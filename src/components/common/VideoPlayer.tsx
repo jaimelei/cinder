@@ -1,7 +1,9 @@
-import { getEmbedUrl, getRelativeDate } from "../../lib/youtube";
+import { getEmbedUrl, getRelativeDate, getThumbnailUrl } from "../../lib/youtube";
 import { usePlayer } from "../../hooks/usePlayer";
 import { useEffect, useRef, useState } from "react";
 import { deleteVideo } from "../../lib/api";
+import { deletePandoraVideo } from "../../lib/pandora-api";
+import { PANDORA_GROUPS } from "../../constants/pandora";
 import type { CSSProperties } from "react";
 
 const MINI_W = 320;
@@ -12,8 +14,27 @@ const MINI_BOTTOM = 24;
 const OPEN_CLOSE_MS = 260;
 
 export default function VideoPlayer() {
-    const { currentVideo, isOpen, isMinimized, collectionId, minimize, restore, close, startDeletingVideo, stopDeletingVideo } = usePlayer();
+    const {
+        currentVideo,
+        isOpen,
+        isMinimized,
+        collectionSlug,
+        collectionId,
+        queue,
+        autoPlayNext,
+        minimize,
+        restore,
+        close,
+        startDeletingVideo,
+        stopDeletingVideo,
+        removeFromQueue,
+        playFromQueue,
+        playNextInQueue,
+        setAutoPlayNext,
+    } = usePlayer();
+    const isPandoraVideo = !collectionId && PANDORA_GROUPS.some((g) => g.slug === collectionSlug);
     const iframeWrapRef = useRef<HTMLDivElement>(null);
+    const iframeRef = useRef<HTMLIFrameElement>(null);
     const prevMinimized = useRef(isMinimized);
     const prevVideoId = useRef(currentVideo?.id);
     const pendingRectRef = useRef<DOMRect | null>(null);
@@ -26,6 +47,32 @@ export default function VideoPlayer() {
     useEffect(() => {
         if (currentVideo) setDisplayVideo(currentVideo);
     }, [currentVideo]);
+
+    useEffect(() => {
+        function handleMessage(e: MessageEvent) {
+            if (typeof e.data !== "string") return;
+            try {
+                const data = JSON.parse(e.data) as {
+                    event?: string;
+                    info?: number | { playerState?: number };
+                };
+                const ended =
+                    (data.event === "infoDelivery" &&
+                        typeof data.info === "object" &&
+                        data.info?.playerState === 0) ||
+                    (data.event === "onStateChange" && data.info === 0);
+
+                if (ended && autoPlayNext && queue.length > 0) {
+                    playNextInQueue();
+                }
+            } catch {
+                // Ignore non-JSON messages
+            }
+        }
+
+        window.addEventListener("message", handleMessage);
+        return () => window.removeEventListener("message", handleMessage);
+    }, [autoPlayNext, queue.length, playNextInQueue]);
 
     useEffect(() => {
         if (isOpen) {
@@ -119,7 +166,8 @@ export default function VideoPlayer() {
     }
 
     async function handleDelete() {
-        if (!currentVideo || !collectionId) return;
+        if (!currentVideo) return;
+        if (!collectionId && !isPandoraVideo) return;
 
         const videoId = currentVideo.id;
         const targetColId = collectionId;
@@ -131,14 +179,23 @@ export default function VideoPlayer() {
         close();
 
         // Perform deletion in the background
-        deleteVideo(videoId, targetColId)
-            .then(() => {
-                window.dispatchEvent(
-                    new CustomEvent("video-deleted", {
-                        detail: { videoId, collectionId: targetColId },
-                    })
-                );
-            })
+        const deletePromise = targetColId
+            ? deleteVideo(videoId, targetColId).then(() => {
+                  window.dispatchEvent(
+                      new CustomEvent("video-deleted", {
+                          detail: { videoId, collectionId: targetColId },
+                      })
+                  );
+              })
+            : deletePandoraVideo(videoId).then(() => {
+                  window.dispatchEvent(
+                      new CustomEvent("pandora-video-deleted", {
+                          detail: { videoId },
+                      })
+                  );
+              });
+
+        deletePromise
             .catch((error) => {
                 console.error("Failed to delete video in background:", error);
                 alert(error instanceof Error ? error.message : "failed to delete video");
@@ -151,6 +208,7 @@ export default function VideoPlayer() {
     if (!shouldRender || !displayVideo) return null;
 
     const showBackdrop = animateIn && !isMinimized;
+    const hasQueue = queue.length > 0 && !isMinimized;
 
     const cardStyle: CSSProperties = {
         pointerEvents: animateIn ? "auto" : "none",
@@ -186,13 +244,17 @@ export default function VideoPlayer() {
                             left: "50%",
                             transform: "translate(-50%, -50%)",
                             width: "100%",
-                            maxWidth: "56rem", // max-w-4xl
+                            maxWidth: hasQueue ? "68rem" : "56rem", // max-w-4xl or wider with queue
                             padding: "1.5rem",
                             pointerEvents: "none" as const,
                         }
                 }
             >
-                <div style={cardStyle}>
+                <div
+                    style={cardStyle}
+                    className={hasQueue ? "grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 items-start" : undefined}
+                >
+                    <div className="min-w-0">
                     <div
                         ref={iframeWrapRef}
                         className={
@@ -210,10 +272,17 @@ export default function VideoPlayer() {
                             }
                         >
                             <iframe
+                                ref={iframeRef}
                                 src={getEmbedUrl(displayVideo.youtube_id)}
                                 title={displayVideo.title}
                                 allow="autoplay; encrypted-media; picture-in-picture"
                                 allowFullScreen
+                                onLoad={() => {
+                                    iframeRef.current?.contentWindow?.postMessage(
+                                        '{"event":"listening"}',
+                                        "*"
+                                    );
+                                }}
                                 className="h-full w-full"
                             />
                         </div>
@@ -266,7 +335,7 @@ export default function VideoPlayer() {
                                         close
                                     </button>
                                 </div>
-                                {collectionId && (
+                                {(collectionId || isPandoraVideo) && (
                                     <button
                                         onClick={handleDelete}
                                         className="rounded-md border border-red-950/50 bg-red-950/10 px-4 py-2 text-sm text-red-400 hover:bg-red-950/30 hover:border-red-900/50 transition-colors"
@@ -274,6 +343,65 @@ export default function VideoPlayer() {
                                         delete
                                     </button>
                                 )}
+                            </div>
+                        </div>
+                    )}
+                    </div>
+
+                    {hasQueue && (
+                        <div className="rounded-xl border border-charcoal-600 bg-charcoal-900 shadow-modal p-4 flex flex-col gap-3 max-h-[70vh]">
+                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-charcoal-700">
+                                <span className="text-xs font-medium text-ash-100">
+                                    queue ({queue.length})
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setAutoPlayNext(!autoPlayNext)}
+                                    className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                                        autoPlayNext
+                                            ? "border-ember-500/70 bg-ember-500/15 text-ember-300"
+                                            : "border-charcoal-600 text-ash-400 hover:text-ash-200"
+                                    }`}
+                                >
+                                    auto-play {autoPlayNext ? "on" : "off"}
+                                </button>
+                            </div>
+
+                            <div className="space-y-2 overflow-y-auto pr-1">
+                                {queue.map((item) => (
+                                    <div
+                                        key={item.id}
+                                        className="group flex items-center gap-2.5 rounded-md border border-charcoal-700 bg-charcoal-950/50 p-1.5 hover:border-charcoal-500 transition-colors"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => playFromQueue(item)}
+                                            className="flex items-center gap-2.5 flex-1 min-w-0 text-left"
+                                        >
+                                            <img
+                                                src={item.thumbnail_url || getThumbnailUrl(item.youtube_id, "mq")}
+                                                alt={item.title}
+                                                className="h-11 w-20 flex-shrink-0 rounded object-cover"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="line-clamp-2 text-xs text-ash-100 group-hover:text-ash-50">
+                                                    {item.title}
+                                                </p>
+                                                <p className="truncate text-[11px] text-ash-400 mt-0.5">
+                                                    {item.channel_name}
+                                                </p>
+                                            </div>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeFromQueue(item.id)}
+                                            title="Remove from queue"
+                                            className="flex-shrink-0 px-1.5 py-1 text-xs text-ash-400 hover:text-ash-100 transition-colors"
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+                                ))}
                             </div>
                         </div>
                     )}

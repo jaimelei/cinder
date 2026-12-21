@@ -69,7 +69,7 @@ export const PANDORA_GROUPS: PandoraGroup[] = [
     {
         slug: "triples",
         name: "tripleS",
-        members: ["Chaewon", "Hayeon", "Hyerin", "Jiwoo", "Jiyeon", "Soomin", "Yeonji"],
+        members: ["Chaewon", "Hayeon", "Hyerin", "Jiwoo", "Jiyeon", "Seoyeon", "Soomin", "Yeonji", "Yooyeon", "Yubin"],
     },
     {
         slug: "unis",

@@ -37,6 +37,18 @@ export function usePandoraVideos() {
         fetchVideos();
     }, []);
 
+    useEffect(() => {
+        function handlePandoraVideoDeleted(e: Event) {
+            const { videoId } = (e as CustomEvent<{ videoId: string }>).detail;
+            setVideos((prev) => prev.filter((v) => v.id !== videoId));
+        }
+
+        window.addEventListener("pandora-video-deleted", handlePandoraVideoDeleted);
+        return () => {
+            window.removeEventListener("pandora-video-deleted", handlePandoraVideoDeleted);
+        };
+    }, []);
+
     // Build grouped structure: group → member sections (null first, then alphabetical)
     const groups: GroupSection[] = PANDORA_GROUPS.map((group) => {
         const groupVideos = videos.filter(

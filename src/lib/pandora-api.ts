@@ -11,6 +11,15 @@ export async function getPandoraVideos(): Promise<PandoraVideo[]> {
     return data ?? [];
 }
 
+export async function deletePandoraVideo(videoId: string): Promise<void> {
+    const { error } = await supabase
+        .from("pandora_videos")
+        .delete()
+        .eq("id", videoId);
+
+    if (error) throw error;
+}
+
 export interface ImportPandoraParams {
     url: string;
     groupTag: string;

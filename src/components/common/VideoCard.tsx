@@ -8,16 +8,25 @@ interface VideoCardProps {
 }
 
 export default function VideoCard({ video, onClick }: VideoCardProps) {
-    const { deletingVideoIds } = usePlayer();
+    const { deletingVideoIds, queue, addToQueue } = usePlayer();
     const isDeleting = deletingVideoIds.includes(video.id);
+    const isQueued = queue.some((v) => v.id === video.id);
 
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            disabled={isDeleting}
+        <div
+            role="button"
+            tabIndex={isDeleting ? -1 : 0}
+            onClick={isDeleting ? undefined : onClick}
+            onKeyDown={(e) => {
+                if (!isDeleting && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    onClick?.();
+                }
+            }}
+            aria-disabled={isDeleting}
             className={`
                 group
+                cursor-pointer
                 overflow-hidden
                 rounded-md
                 border
@@ -63,17 +72,48 @@ export default function VideoCard({ video, onClick }: VideoCardProps) {
                     {video.title}
                 </h3>
 
-                <div className="flex items-center gap-1.5 text-xs text-ash-300">
-                    <span>{video.channel_name}</span>
+                <div className="flex items-center justify-between gap-2 text-xs text-ash-300">
+                    <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className="truncate">{video.channel_name}</span>
 
-                    {video.upload_date && (
-                        <>
-                            <span>·</span>
-                            <span>{getRelativeDate(video.upload_date)}</span>
-                        </>
-                    )}
+                        {video.upload_date && (
+                            <>
+                                <span>·</span>
+                                <span className="flex-shrink-0">{getRelativeDate(video.upload_date)}</span>
+                            </>
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            addToQueue(video);
+                        }}
+                        title={isQueued ? "In queue" : "Add to queue"}
+                        aria-label={isQueued ? "In queue" : "Add to queue"}
+                        className={`flex-shrink-0 p-0.5 transition-colors ${
+                            isQueued
+                                ? "text-ember-400"
+                                : "text-ash-400 hover:text-ash-100"
+                        }`}
+                    >
+                        {isQueued ? (
+                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                        ) : (
+                            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M16 12H3" />
+                                <path d="M16 6H3" />
+                                <path d="M10 18H3" />
+                                <path d="M19 15v6" />
+                                <path d="M22 18h-6" />
+                            </svg>
+                        )}
+                    </button>
                 </div>
             </div>
-        </button>
+        </div>
     );
 }

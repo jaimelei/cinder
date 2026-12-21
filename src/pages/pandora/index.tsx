@@ -115,6 +115,15 @@ export default function PandoraPage() {
         document.getElementById(`group-${slug}`)?.scrollIntoView({ behavior: "smooth" });
     }
 
+    function getMemberSectionId(groupSlug: string, member: string | null) {
+        const key = member ? member.toLowerCase().replace(/[^a-z0-9]+/g, "-") : "group";
+        return `member-${groupSlug}-${key}`;
+    }
+
+    function scrollToMember(groupSlug: string, member: string | null) {
+        document.getElementById(getMemberSectionId(groupSlug, member))?.scrollIntoView({ behavior: "smooth" });
+    }
+
     // ── Error state ──────────────────────────────────────────────────────────
     if (error) {
         return (
@@ -260,7 +269,7 @@ export default function PandoraPage() {
                         return (
                             <section key={group.slug} id={`group-${group.slug}`}>
                                 {/* Group header */}
-                                <div className="flex items-baseline gap-3 mb-6">
+                                <div className="flex items-baseline gap-3 mb-4">
                                     <h2 className="font-serif text-2xl text-ash-50">
                                         {group.name}
                                     </h2>
@@ -270,10 +279,28 @@ export default function PandoraPage() {
                                     <div className="flex-1 border-b border-charcoal-700" />
                                 </div>
 
+                                {/* Jump navigation — member pills */}
+                                {group.members.length > 1 && (
+                                    <div className="flex flex-wrap gap-2 mb-6">
+                                        {group.members.map((section) => (
+                                            <button
+                                                key={section.member ?? "__group__"}
+                                                onClick={() => scrollToMember(group.slug, section.member)}
+                                                className="rounded-full border border-charcoal-600 px-3 py-1 text-xs text-ash-300 hover:border-ash-300 hover:text-ash-50 transition-colors"
+                                            >
+                                                {section.member ?? group.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
                                 {/* Member sub-sections */}
                                 <div className="space-y-10">
                                     {group.members.map((section) => (
-                                        <div key={section.member ?? "__group__"}>
+                                        <div
+                                            key={section.member ?? "__group__"}
+                                            id={getMemberSectionId(group.slug, section.member)}
+                                        >
                                             {/* Member label */}
                                             <div className="flex items-baseline gap-2 mb-4">
                                                 <h3 className="text-sm font-medium text-ash-200">

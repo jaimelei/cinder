@@ -13,11 +13,18 @@ interface PlayerContextValue {
     isMinimized: boolean;
     isOpen: boolean;
     deletingVideoIds: string[];
+    queue: Video[];
+    autoPlayNext: boolean;
     openVideo: (
         video: Video,
         collectionSlug?: string | null,
         collectionId?: string | null
     ) => void;
+    addToQueue: (video: Video) => void;
+    removeFromQueue: (videoId: string) => void;
+    playFromQueue: (video: Video) => void;
+    playNextInQueue: () => void;
+    setAutoPlayNext: (value: boolean) => void;
     minimize: () => void;
     restore: () => void;
     close: () => void;
@@ -49,6 +56,9 @@ export function PlayerProvider({
     const [deletingVideoIds, setDeletingVideoIds] =
         useState<string[]>([]);
 
+    const [queue, setQueue] = useState<Video[]>([]);
+    const [autoPlayNext, setAutoPlayNext] = useState(true);
+
     function startDeletingVideo(videoId: string) {
         setDeletingVideoIds((prev) => [...prev, videoId]);
     }
@@ -68,6 +78,36 @@ export function PlayerProvider({
         setIsMinimized(false);
     }
 
+    function addToQueue(video: Video) {
+        if (!currentVideo) {
+            openVideo(video);
+            return;
+        }
+        if (currentVideo.id === video.id) return;
+        setQueue((prev) =>
+            prev.some((v) => v.id === video.id) ? prev : [...prev, video]
+        );
+    }
+
+    function removeFromQueue(videoId: string) {
+        setQueue((prev) => prev.filter((v) => v.id !== videoId));
+    }
+
+    function playFromQueue(video: Video) {
+        setQueue((prev) => prev.filter((v) => v.id !== video.id));
+        setCurrentVideo(video);
+        setIsMinimized(false);
+    }
+
+    function playNextInQueue() {
+        setQueue((prev) => {
+            if (prev.length === 0) return prev;
+            const [next, ...rest] = prev;
+            setCurrentVideo(next);
+            return rest;
+        });
+    }
+
     function minimize() {
         setIsMinimized(true);
     }
@@ -80,6 +120,7 @@ export function PlayerProvider({
         setCurrentVideo(null);
         setCollectionSlug(null);
         setCollectionId(null);
+        setQueue([]);
     }
 
     return (
@@ -91,7 +132,14 @@ export function PlayerProvider({
                 isMinimized,
                 isOpen: currentVideo !== null,
                 deletingVideoIds,
+                queue,
+                autoPlayNext,
                 openVideo,
+                addToQueue,
+                removeFromQueue,
+                playFromQueue,
+                playNextInQueue,
+                setAutoPlayNext,
                 minimize,
                 restore,
                 close,

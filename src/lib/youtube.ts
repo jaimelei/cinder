@@ -1,6 +1,6 @@
 // YouTube embed URL
 export function getEmbedUrl(youtubeId: string): string {
-    return `https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
+    return `https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`;
 }
 
 // YouTube thumbnail URL
