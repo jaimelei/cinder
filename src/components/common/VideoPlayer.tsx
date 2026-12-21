@@ -175,8 +175,12 @@ export default function VideoPlayer() {
         // Mark as deleting immediately
         startDeletingVideo(videoId);
 
-        // Close the player immediately
-        close();
+        // Advance to next queued video if available, otherwise close the player
+        if (queue.length > 0) {
+            playNextInQueue();
+        } else {
+            close();
+        }
 
         // Perform deletion in the background
         const deletePromise = targetColId
